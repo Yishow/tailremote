@@ -175,8 +175,9 @@ bool samePlacement(const Placement& a, const Placement& b) {
     if (a.has != b.has) return false;
     if (!a.has) return a.maximized == b.maximized && a.topmost == b.topmost;
     // Allow 1 DIP of rounding drift from DPI conversion.
-    auto near = [](int x, int y) { return std::abs(x - y) <= 1; };
-    return near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h) && a.maximized == b.maximized &&
+    auto closeEnough = [](int x, int y) { return std::abs(x - y) <= 1; };
+    return closeEnough(a.x, b.x) && closeEnough(a.y, b.y) && closeEnough(a.w, b.w) && closeEnough(a.h, b.h) &&
+           a.maximized == b.maximized &&
            a.topmost == b.topmost;
 }
 

@@ -16,7 +16,7 @@ bool focusExistingPeerWindow(const Peer &peer, int mode) {
     HWND hwnd = tv::viewerwin::findWindow(peer.name);
     if (!hwnd)
         return false;
-    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, peer.id);
+    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
     const auto saved = tv::viewerwin::load(key);
     auto cur = tv::viewerwin::readPlacement(hwnd);
     if (cur.has) {
@@ -417,7 +417,7 @@ void connectPeerWithMode(size_t i, PeerOpenMode mode) {
         armCooldown(600);
         return;
     }
-    const std::wstring key = tv::viewerwin::keyForPeer(peers[i].dns, peers[i].id);
+    const std::wstring key = tv::viewerwin::keyForPeer(peers[i].dns, tv::i18n::toWide(peers[i].id));
     std::wstring extraArgs;
     if (mode == PeerOpenMode::Fullscreen)
         extraArgs = tv::viewerwin::fullscreenArgs();
@@ -442,7 +442,7 @@ void showPeerContextMenu(size_t i, POINT clientPt) {
     if (i >= peers.size())
         return;
     const Peer &peer = peers[i];
-    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, peer.id);
+    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
     const auto saved = tv::viewerwin::load(key);
     HWND hwnd = tv::viewerwin::findWindow(peer.name);
     const bool topmost = hwnd ? tv::viewerwin::isTopmost(hwnd) : saved.topmost;
