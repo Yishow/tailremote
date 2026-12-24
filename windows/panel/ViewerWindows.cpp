@@ -210,4 +210,34 @@ void setTopmost(HWND hwnd, bool on) {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
+void applyPlacement(HWND hwnd, const Placement& p, bool forceMaximize) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    const bool wantMax = forceMaximize || p.maximized;
+    int dpi = GetDpiForWindow(hwnd);
+    if (dpi <= 0) dpi = 96;
+    if (wantMax) {
+        if (p.has && p.w > 0 && p.h > 0 && !IsZoomed(hwnd)) {
+            SetWindowPos(hwnd, nullptr, MulDiv(p.x, dpi, 96), MulDiv(p.y, dpi, 96), MulDiv(p.w, dpi, 96),
+                         MulDiv(p.h, dpi, 96), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        if (!IsZoomed(hwnd)) ShowWindow(hwnd, SW_MAXIMIZE);
+        return;
+    }
+    if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    if (p.has && p.w > 0 && p.h > 0) {
+        SetWindowPos(hwnd, nullptr, MulDiv(p.x, dpi, 96), MulDiv(p.y, dpi, 96), MulDiv(p.w, dpi, 96),
+                     MulDiv(p.h, dpi, 96), SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+void sendFullscreenToggle(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    ShowWindow(hwnd, SW_SHOW);
+    SetForegroundWindow(hwnd);
+    Sleep(120);
+    keybd_event(VK_F11, 0, 0, 0);
+    keybd_event(VK_F11, 0, KEYEVENTF_KEYUP, 0);
+}
+
 }  // namespace tv::viewerwin

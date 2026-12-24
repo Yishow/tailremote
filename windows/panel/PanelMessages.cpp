@@ -8,6 +8,8 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
         refresh();
     if (timer == 3)
         beginDiscovery(true);
+    if (timer == 15)
+        pollPendingViewerApply();
     if (timer == 2) {
         tsCopied = false;
         KillTimer(w, 2);

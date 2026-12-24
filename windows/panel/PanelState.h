@@ -28,6 +28,7 @@ void connectPeer(size_t i);
 void connectPeerWithMode(size_t i, PeerOpenMode mode);
 void showPeerContextMenu(size_t i, POINT clientPt);
 void tryPendingConnect(bool complete);
+void pollPendingViewerApply();
 void wakePeerAt(size_t i);
 extern std::wstring pendingConnectDns;
 extern bool startupShowVddGuide, startupManualCheck, startupSilentCheck;

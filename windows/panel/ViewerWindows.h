@@ -38,4 +38,10 @@ std::wstring fullscreenArgs();
 bool isTopmost(HWND hwnd);
 void setTopmost(HWND hwnd, bool on);
 
+// Resize/move the viewer window itself (Windows browsers ignore Chromium's
+// --window-size/--window-position when another browser process is already running).
+void applyPlacement(HWND hwnd, const Placement& p, bool forceMaximize);
+// Toggle browser full screen (F11) on the given foregrounded window.
+void sendFullscreenToggle(HWND hwnd);
+
 }  // namespace tv::viewerwin
