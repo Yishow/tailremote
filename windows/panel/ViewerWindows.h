@@ -21,11 +21,20 @@ Placement load(const std::wstring& key);
 void save(const std::wstring& key, const Placement& p);
 void clear(const std::wstring& key);
 
-// All visible TailRemote viewer windows whose title starts with "<peerName> · ".
+// All visible TailRemote viewer windows whose title starts with a known name.
 // findWindow returns the first match; findSingleWindow returns nullptr when
 // there is no match or more than one window (ambiguous, e.g. "open all displays").
-HWND findWindow(const std::wstring& peerName);
-HWND findSingleWindow(const std::wstring& peerName);
+// peerName is the panel's peer display name; alias is the remote host's own
+// reported name (e.g. peer "kuozui-kn-ems" reports host name "EMS-KN").
+HWND findWindow(const std::wstring& peerName, const std::wstring& alias = {});
+HWND findSingleWindow(const std::wstring& peerName, const std::wstring& alias = {});
+
+// Title prefix observed for a peer (remote host name), stored beside placement.
+std::wstring titleAlias(const std::wstring& key);
+void setTitleAlias(const std::wstring& key, const std::wstring& alias);
+
+std::vector<HWND> tailRemoteWindowSnapshot();
+std::wstring windowTitle(HWND hwnd);
 
 Placement readPlacement(HWND hwnd);
 bool samePlacement(const Placement& a, const Placement& b);

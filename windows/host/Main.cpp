@@ -191,11 +191,11 @@ void viewerWindowLoop() {
         }
         for (const auto& peer : copy) {
             if (quitting) break;
-            HWND hwnd = tv::viewerwin::findSingleWindow(peer.name);
-            if (!hwnd) continue;
             const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, L"");
             if (key.empty()) continue;
             auto saved = tv::viewerwin::load(key);
+            HWND hwnd = tv::viewerwin::findSingleWindow(peer.name, tv::viewerwin::titleAlias(key));
+            if (!hwnd) continue;
             auto cur = tv::viewerwin::readPlacement(hwnd);
             if (!cur.has) continue;
             cur.topmost = saved.topmost;

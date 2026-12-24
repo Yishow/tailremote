@@ -14,6 +14,7 @@ constexpr wchar_t kStoreRoot[] = L"Software\\TailRemote\\ViewerWindows";
 constexpr wchar_t kValueRect[] = L"Rect";
 constexpr wchar_t kValueMaximized[] = L"Maximized";
 constexpr wchar_t kValueTopmost[] = L"Topmost";
+constexpr wchar_t kValueTitleName[] = L"TitleName";
 
 std::wstring lowerCopy(std::wstring s) {
     for (auto& ch : s) ch = towlower(ch);
@@ -40,7 +41,7 @@ std::wstring sanitizeKey(const std::wstring& raw) {
 }
 
 struct MatchCtx {
-    const std::wstring* prefix;
+    const std::vector<std::wstring>* prefixes;
     std::vector<HWND>* hits;
     HWND first = nullptr;
     size_t count = 0;
@@ -57,17 +58,50 @@ BOOL CALLBACK enumProc(HWND hwnd, LPARAM lp) {
     title.resize(size_t(got));
     auto lower = lowerCopy(title);
     if (lower.find(L"tailremote") == std::wstring::npos) return TRUE;
-    if (lower.rfind(*ctx->prefix, 0) != 0) return TRUE;
+    bool matched = false;
+    for (const auto& prefix : *ctx->prefixes) {
+        if (!prefix.empty() && lower.rfind(prefix, 0) == 0) {
+            matched = true;
+            break;
+        }
+    }
+    if (!matched) return TRUE;
     ++ctx->count;
     if (!ctx->first) ctx->first = hwnd;
     if (ctx->hits) ctx->hits->push_back(hwnd);
     return TRUE;
 }
 
-std::wstring titlePrefix(const std::wstring& peerName) {
-    std::wstring needle = lowerCopy(peerName);
+std::wstring titlePrefix(const std::wstring& name) {
+    std::wstring needle = lowerCopy(name);
     while (!needle.empty() && (needle.back() == L' ' || needle.back() == L'\t')) needle.pop_back();
+    if (needle.empty()) return {};
     return needle + L" \u00B7";
+}
+
+std::vector<std::wstring> titlePrefixesFor(const std::wstring& peerName, const std::wstring& alias) {
+    std::vector<std::wstring> prefixes;
+    auto add = [&](const std::wstring& name) {
+        auto p = titlePrefix(name);
+        if (!p.empty() && std::find(prefixes.begin(), prefixes.end(), p) == prefixes.end()) prefixes.push_back(std::move(p));
+    };
+    add(alias);
+    add(peerName);
+    return prefixes;
+}
+
+BOOL CALLBACK snapshotProc(HWND hwnd, LPARAM lp) {
+    auto* ctx = reinterpret_cast<MatchCtx*>(lp);
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    int len = GetWindowTextLengthW(hwnd);
+    if (len <= 0) return TRUE;
+    std::wstring title(size_t(len) + 1, L'\0');
+    int got = GetWindowTextW(hwnd, title.data(), len + 1);
+    if (got <= 0) return TRUE;
+    title.resize(size_t(got));
+    if (lowerCopy(title).find(L"tailremote") == std::wstring::npos) return TRUE;
+    if (ctx->hits) ctx->hits->push_back(hwnd);
+    return TRUE;
 }
 
 }  // namespace
@@ -130,23 +164,64 @@ void clear(const std::wstring& key) {
     RegDeleteTreeW(HKEY_CURRENT_USER, subkeyPath(key).c_str());
 }
 
-HWND findWindow(const std::wstring& peerName) {
-    if (peerName.empty()) return nullptr;
-    const std::wstring prefix = titlePrefix(peerName);
-    if (prefix.empty()) return nullptr;
-    MatchCtx ctx{&prefix, nullptr};
+HWND findWindow(const std::wstring& peerName, const std::wstring& alias) {
+    auto prefixes = titlePrefixesFor(peerName, alias);
+    if (prefixes.empty()) return nullptr;
+    MatchCtx ctx{&prefixes, nullptr};
     EnumWindows(enumProc, reinterpret_cast<LPARAM>(&ctx));
     return ctx.first;
 }
 
-HWND findSingleWindow(const std::wstring& peerName) {
-    if (peerName.empty()) return nullptr;
-    const std::wstring prefix = titlePrefix(peerName);
-    if (prefix.empty()) return nullptr;
+HWND findSingleWindow(const std::wstring& peerName, const std::wstring& alias) {
+    auto prefixes = titlePrefixesFor(peerName, alias);
+    if (prefixes.empty()) return nullptr;
     std::vector<HWND> hits;
-    MatchCtx ctx{&prefix, &hits};
+    MatchCtx ctx{&prefixes, &hits};
     EnumWindows(enumProc, reinterpret_cast<LPARAM>(&ctx));
     return hits.size() == 1 ? hits.front() : nullptr;
+}
+
+std::wstring titleAlias(const std::wstring& key) {
+    if (key.empty()) return {};
+    HKEY h = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, subkeyPath(key).c_str(), 0, KEY_READ, &h) != ERROR_SUCCESS) return {};
+    wchar_t buf[256]{};
+    DWORD sz = sizeof(buf);
+    std::wstring alias;
+    if (RegQueryValueExW(h, kValueTitleName, nullptr, nullptr, reinterpret_cast<BYTE*>(buf), &sz) == ERROR_SUCCESS &&
+        sz > sizeof(wchar_t))
+        alias.assign(buf);
+    RegCloseKey(h);
+    return alias;
+}
+
+void setTitleAlias(const std::wstring& key, const std::wstring& alias) {
+    if (key.empty() || alias.empty()) return;
+    HKEY h = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, subkeyPath(key).c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &h, nullptr) !=
+        ERROR_SUCCESS)
+        return;
+    RegSetValueExW(h, kValueTitleName, 0, REG_SZ, reinterpret_cast<const BYTE*>(alias.c_str()),
+                   DWORD((alias.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(h);
+}
+
+std::vector<HWND> tailRemoteWindowSnapshot() {
+    std::vector<HWND> hits;
+    MatchCtx ctx{nullptr, &hits};
+    EnumWindows(snapshotProc, reinterpret_cast<LPARAM>(&ctx));
+    return hits;
+}
+
+std::wstring windowTitle(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return {};
+    int len = GetWindowTextLengthW(hwnd);
+    if (len <= 0) return {};
+    std::wstring title(size_t(len) + 1, L'\0');
+    int got = GetWindowTextW(hwnd, title.data(), len + 1);
+    if (got <= 0) return {};
+    title.resize(size_t(got));
+    return title;
 }
 
 Placement readPlacement(HWND hwnd) {

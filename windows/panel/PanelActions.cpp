@@ -13,10 +13,10 @@ std::wstring toLowerCopy(std::wstring_view s) {
 }
 
 bool focusExistingPeerWindow(const Peer &peer, int mode) {
-    HWND hwnd = tv::viewerwin::findWindow(peer.name);
+    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
+    HWND hwnd = tv::viewerwin::findWindow(peer.name, tv::viewerwin::titleAlias(key));
     if (!hwnd)
         return false;
-    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
     const auto saved = tv::viewerwin::load(key);
     auto cur = tv::viewerwin::readPlacement(hwnd);
     if (cur.has) {
@@ -38,21 +38,36 @@ struct PendingViewerApply {
     tv::viewerwin::Placement placement;
     int mode = 0;
     ULONGLONG deadline = 0;
+    std::vector<HWND> before;
+    HWND target = nullptr;
+    bool needsPlacement = false;
 };
 std::vector<PendingViewerApply> pendingViewerApplies;
+
+void removePendingViewerApply(const std::wstring &peerName) {
+    pendingViewerApplies.erase(
+        std::remove_if(pendingViewerApplies.begin(), pendingViewerApplies.end(),
+                       [&](const PendingViewerApply &job) { return job.peerName == peerName; }),
+        pendingViewerApplies.end());
+    if (pendingViewerApplies.empty() && window)
+        KillTimer(window, 15);
+}
 
 void schedulePendingViewerApply(const Peer &peer, PeerOpenMode mode) {
     const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
     const auto saved = tv::viewerwin::load(key);
-    if (mode == PeerOpenMode::Saved && !saved.has && !saved.maximized)
-        return;
-    pendingViewerApplies.erase(
-        std::remove_if(pendingViewerApplies.begin(), pendingViewerApplies.end(),
-                       [&](const PendingViewerApply &job) { return job.peerName == peer.name; }),
-        pendingViewerApplies.end());
-    pendingViewerApplies.push_back({key, peer.name, saved, int(mode), GetTickCount64() + 8000});
+    removePendingViewerApply(peer.name);
+    PendingViewerApply job;
+    job.key = key;
+    job.peerName = peer.name;
+    job.placement = saved;
+    job.mode = int(mode);
+    job.deadline = GetTickCount64() + 8000;
+    job.before = tv::viewerwin::tailRemoteWindowSnapshot();
+    job.needsPlacement = mode != PeerOpenMode::Saved || saved.has || saved.maximized;
+    pendingViewerApplies.push_back(std::move(job));
     if (window)
-        SetTimer(window, 15, 250, nullptr);
+        SetTimer(window, 15, 50, nullptr);
 }
 std::wstring findAppPathExe(const wchar_t *exeName) {
     std::wstring subkey = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\";
@@ -409,21 +424,52 @@ void pollPendingViewerApply() {
     }
     const ULONGLONG now = GetTickCount64();
     for (size_t i = 0; i < pendingViewerApplies.size();) {
-        const auto job = pendingViewerApplies[i];
-        HWND hwnd = tv::viewerwin::findWindow(job.peerName);
-        if (hwnd) {
-            if (job.mode == int(PeerOpenMode::Fullscreen)) {
-                tv::viewerwin::sendFullscreenToggle(hwnd);
-            } else {
-                tv::viewerwin::applyPlacement(hwnd, job.placement, job.mode == int(PeerOpenMode::Maximized));
-                SetForegroundWindow(hwnd);
-                auto applied = job.placement;
-                if (job.mode == int(PeerOpenMode::Maximized))
-                    applied.maximized = true;
-                if (applied.has || applied.maximized)
-                    tv::viewerwin::save(job.key, applied);
+        auto &job = pendingViewerApplies[i];
+        if (!job.target) {
+            HWND target = nullptr;
+            for (HWND h : tv::viewerwin::tailRemoteWindowSnapshot()) {
+                if (std::find(job.before.begin(), job.before.end(), h) == job.before.end()) {
+                    target = h;
+                    break;
+                }
             }
-            pendingViewerApplies.erase(pendingViewerApplies.begin() + ptrdiff_t(i));
+            if (target) {
+                job.target = target;
+                if (job.mode == int(PeerOpenMode::Fullscreen)) {
+                    tv::viewerwin::sendFullscreenToggle(target);
+                } else if (job.needsPlacement) {
+                    ShowWindow(target, SW_HIDE);
+                    tv::viewerwin::applyPlacement(target, job.placement, job.mode == int(PeerOpenMode::Maximized));
+                    ShowWindow(target, SW_SHOW);
+                    SetForegroundWindow(target);
+                    auto applied = job.placement;
+                    if (job.mode == int(PeerOpenMode::Maximized))
+                        applied.maximized = true;
+                    if (applied.has || applied.maximized)
+                        tv::viewerwin::save(job.key, applied);
+                }
+            }
+        }
+        if (job.target) {
+            if (!IsWindow(job.target)) {
+                pendingViewerApplies.erase(pendingViewerApplies.begin() + ptrdiff_t(i));
+                continue;
+            }
+            const auto title = tv::viewerwin::windowTitle(job.target);
+            const size_t sep = title.find(L" \u00B7 ");
+            if (sep != std::wstring::npos && sep > 0) {
+                auto alias = title.substr(0, sep);
+                while (!alias.empty() && (alias.back() == L' ' || alias.back() == L'\t')) alias.pop_back();
+                if (!alias.empty())
+                    tv::viewerwin::setTitleAlias(job.key, alias);
+                pendingViewerApplies.erase(pendingViewerApplies.begin() + ptrdiff_t(i));
+                continue;
+            }
+            if (now > job.deadline) {
+                pendingViewerApplies.erase(pendingViewerApplies.begin() + ptrdiff_t(i));
+                continue;
+            }
+            ++i;
             continue;
         }
         if (now > job.deadline) {
@@ -480,10 +526,11 @@ void connectPeerWithMode(size_t i, PeerOpenMode mode) {
     if (mode == PeerOpenMode::Saved)
         extraArgs = tv::viewerwin::launchArgs(tv::viewerwin::load(key));
     auto url = L"https://" + peers[i].dns + L":7443";
+    schedulePendingViewerApply(peers[i], mode);
     if (openUrl(url, /*appMode=*/true, extraArgs)) {
         armCooldown(3000);
-        schedulePendingViewerApply(peers[i], mode);
     } else {
+        removePendingViewerApply(peers[i].name);
         MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
                     MB_ICONWARNING);
     }
@@ -499,7 +546,7 @@ void showPeerContextMenu(size_t i, POINT clientPt) {
     const Peer &peer = peers[i];
     const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, tv::i18n::toWide(peer.id));
     const auto saved = tv::viewerwin::load(key);
-    HWND hwnd = tv::viewerwin::findWindow(peer.name);
+    HWND hwnd = tv::viewerwin::findWindow(peer.name, tv::viewerwin::titleAlias(key));
     const bool topmost = hwnd ? tv::viewerwin::isTopmost(hwnd) : saved.topmost;
     std::vector<PopupMenuItem> items;
     items.push_back({4101, T(tv::i18n::Key::PeerMenuFullscreen), false, false});
