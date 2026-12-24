@@ -305,6 +305,21 @@ export function installPanels({
         };
         nodes.push(add);
       }
+      const allDisplays = hostData.displays || [];
+      if (allDisplays.length >= 2) {
+        const openAll = el('button', t('panel.openAllDisplays'), 'addVirtualRow openAllDisplaysRow');
+        openAll.type = 'button';
+        openAll.onclick = () => {
+          const currentId = getDisplay()?.id;
+          const liveDisplays = getHost()?.displays || allDisplays;
+          for (const d of liveDisplays) {
+            if (d.id === currentId) continue;
+            window.open('/display/' + encodeURIComponent(d.id), '_blank', 'noopener');
+          }
+          closePanel();
+        };
+        nodes.push(openAll);
+      }
       listBox.replaceChildren(...nodes);
     };
 

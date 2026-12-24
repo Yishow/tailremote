@@ -60,6 +60,8 @@ export function installClipboard({
   let clipboardWriteInFlight = null;
   let clipboardWriteTimer = null;
   let pendingClipboardWrite = null;
+  let clipboardImageWriteInFlight = false;
+  let pendingClipboardImageWrite = null;
   let lastSessionKey = null;
   let clipboardToastActive = false;
   let pasteHintShown = false;
@@ -606,6 +608,104 @@ export function installClipboard({
     }
   }
 
+  function scheduleRemoteClipboardImage(image, mime, version, sessKey) {
+    const cur = activeSessionKey();
+    if (!cur || (sessKey && cur !== sessKey)) return;
+    if (version !== remoteClipboardVersion || typeof image !== 'string' || !image) return;
+    if (isPostInFlightFor(cur)) return;
+    pendingClipboardImageWrite = { image, mime: mime || 'image/png', version, sessKey: cur };
+    void drainClipboardImageWrites();
+  }
+
+  async function drainClipboardImageWrites() {
+    if (clipboardImageWriteInFlight) return;
+    const job = pendingClipboardImageWrite;
+    pendingClipboardImageWrite = null;
+    if (!job) return;
+    clipboardImageWriteInFlight = true;
+    try {
+      await applyRemoteClipboardImage(job.image, job.mime, job.version, job.sessKey);
+    } finally {
+      clipboardImageWriteInFlight = false;
+      if (pendingClipboardImageWrite) void drainClipboardImageWrites();
+    }
+  }
+
+  async function applyRemoteClipboardImage(image, mime, version, sessKey, fromUserGesture = false) {
+    const cur = activeSessionKey();
+    if (!cur || (sessKey && cur !== sessKey)) return;
+    if (version !== remoteClipboardVersion) return;
+    if (isPostInFlightFor(cur)) return;
+    let bytes;
+    try {
+      const binary = atob(image);
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    } catch {
+      return;
+    }
+    const blob = new Blob([bytes], { type: mime || 'image/png' });
+    const sig = await imageSig(blob, blob.type);
+    const label = t('transfer.copiedOn', { name: getHostName() });
+    const markCopied = () => {
+      remoteOwnsClipboard = false;
+      leftSinceRemoteOwnership = false;
+      lastLocalSig = sig;
+    };
+    const writeImage = async () => {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return false;
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const showImageToast = () => {
+      clipboardToastActive = true;
+      showTransferToast(label, {
+        actionLabel: t('transfer.copy'),
+        onAction: async () => {
+          if (activeSessionKey() !== cur || version !== remoteClipboardVersion) {
+            clearActiveClipboardToast();
+            return;
+          }
+          if (await writeImage()) {
+            markCopied();
+            clipboardToastActive = false;
+            hideTransferToast();
+            restoreStageFocus?.();
+          }
+        },
+        autoHideMs: 8000,
+      });
+    };
+    if (
+      !navigator.clipboard?.write ||
+      typeof ClipboardItem === 'undefined' ||
+      (!fromUserGesture && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())))
+    ) {
+      snapshotLocalForRemoteOwnership(version);
+      showImageToast();
+      return;
+    }
+    if (await writeImage()) {
+      if (activeSessionKey() === cur && version === remoteClipboardVersion) {
+        markCopied();
+        if (fromUserGesture) {
+          clipboardToastActive = false;
+          hideTransferToast();
+          restoreStageFocus?.();
+        }
+      }
+      return;
+    }
+    if (activeSessionKey() === cur && version === remoteClipboardVersion) {
+      snapshotLocalForRemoteOwnership(version);
+      showImageToast();
+    }
+  }
+
   function scheduleClipboardGet(sessKey) {
     const cur = sessKey || activeSessionKey();
     if (!cur) return Promise.resolve();
@@ -634,8 +734,12 @@ export function installClipboard({
         }
         if (activeSessionKey() !== cur) break;
         if (clipboardGetDirty) continue;
-        if (version === remoteClipboardVersion && typeof data?.text === 'string') {
-          scheduleRemoteClipboardWrite(data.text, version, cur);
+        if (version === remoteClipboardVersion) {
+          if (typeof data?.image === 'string' && data.image) {
+            scheduleRemoteClipboardImage(data.image, data.imageMime, version, cur);
+          } else if (typeof data?.text === 'string' && data.text) {
+            scheduleRemoteClipboardWrite(data.text, version, cur);
+          }
         }
         if (!clipboardGetDirty) break;
       }
@@ -657,6 +761,7 @@ export function installClipboard({
     if (!sessKey) return;
     if (msg.type === 'clipboard-rich') {
       claimRemoteOwnership({ clearEchoes: true });
+      await scheduleClipboardGet(sessKey);
       return;
     }
     if (msg.type === 'clipboard-text') {

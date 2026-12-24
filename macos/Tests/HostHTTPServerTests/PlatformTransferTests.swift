@@ -52,6 +52,44 @@ final class PlatformTransferTests: XCTestCase {
         XCTAssertEqual(BinaryControlFrame.decode(events[0]), .clipboardRich)
     }
 
+    func testClipboardImagePNGReturnsImageAndSkipsConcealed() throws {
+        let transfer = PlatformTransfer()
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02])
+        XCTAssertTrue(pb.setData(png, forType: .png))
+        XCTAssertEqual(transfer.clipboardImagePNG(), png)
+
+        pb.clearContents()
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        XCTAssertTrue(pb.writeObjects([item]))
+        XCTAssertNil(transfer.clipboardImagePNG())
+    }
+
+    func testClipboardRouteIncludesImageBase64() async throws {
+        let controller = HostController()
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x03, 0x04])
+        XCTAssertTrue(pb.setData(png, forType: .png))
+        let req = HostRequest(
+            method: "GET",
+            path: "/api/clipboard",
+            body: Data(),
+            local: true,
+            direct: false,
+            directToken: nil,
+            clientIP: "127.0.0.1",
+            hostHeader: "127.0.0.1"
+        )
+        let res = await controller.handle(req)
+        XCTAssertEqual(res.status, 200)
+        XCTAssertEqual(res.json["image"] as? String, png.base64EncodedString())
+        XCTAssertEqual(res.json["imageMime"] as? String, "image/png")
+    }
+
     func testPollEmitsClipboardRichForHtmlWithImageAndFallbackText() throws {
         let transfer = PlatformTransfer()
         var events: [Data] = []

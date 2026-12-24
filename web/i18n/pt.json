@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "Abrir em nova aba",
   "panel.openNamedNewTab": "Abrir {name} em nova aba",
+  "panel.openAllDisplays": "Abrir todas as telas em janelas separadas",
   "panel.removeVirtual": "Remover tela virtual",
   "panel.addVirtualRow": "+ Adicionar tela virtual",
   "panel.addingVirtualDriver": "Configurando tela virtual… aprove o aviso de driver do Windows se aparecer",

@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "Abrir en nueva pestaña",
   "panel.openNamedNewTab": "Abrir {name} en nueva pestaña",
+  "panel.openAllDisplays": "Abrir todas las pantallas en ventanas separadas",
   "panel.removeVirtual": "Quitar pantalla virtual",
   "panel.addVirtualRow": "+ Añadir pantalla virtual",
   "panel.addingVirtualDriver": "Configurando pantalla virtual… acepta el aviso del controlador de Windows si aparece",

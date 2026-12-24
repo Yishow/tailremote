@@ -48,7 +48,12 @@ extension HostController {
             media.close(sessionID: sessionID)
             return [:] as [String: String]
         case ("GET", "/api/clipboard"):
-            return ["text": transfer.clipboardText()]
+            var clipboardPayload: [String: Any] = ["text": transfer.clipboardText()]
+            if let image = transfer.clipboardImagePNG() {
+                clipboardPayload["image"] = image.base64EncodedString()
+                clipboardPayload["imageMime"] = "image/png"
+            }
+            return clipboardPayload
         default:
             return nil
         }

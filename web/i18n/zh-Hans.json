@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "在新标签页打开",
   "panel.openNamedNewTab": "在新标签页打开 {name}",
+  "panel.openAllDisplays": "在独立窗口中打开所有显示器",
   "panel.removeVirtual": "移除虚拟显示器",
   "panel.addVirtualRow": "+ 添加虚拟显示器",
   "panel.addingVirtualDriver": "正在配置虚拟显示器… 如弹出 Windows 驱动安装窗口请点击安装",

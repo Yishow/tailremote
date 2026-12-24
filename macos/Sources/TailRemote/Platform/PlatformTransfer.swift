@@ -13,6 +13,7 @@ final class PlatformTransfer {
     }
 
     nonisolated static let maxClipboardTextBytes = 2 * 1024 * 1024
+    nonisolated static let maxClipboardImageBytes = 8 * 1024 * 1024
     nonisolated static let maxRelativePathDepth = 32
     nonisolated static let maxRelativePathBytes = 1024
     nonisolated static let maxSegmentBytes = 255
@@ -72,6 +73,19 @@ final class PlatformTransfer {
               let text = pasteboard.string(forType: .string),
               text.utf8.count <= Self.maxClipboardTextBytes else { return "" }
         return text
+    }
+
+    /// PNG data for an image on the clipboard (screenshots, copied images), capped to a transfer-safe size.
+    func clipboardImagePNG() -> Data? {
+        guard !isConcealedPasteboard(pasteboard) else { return nil }
+        if let png = pasteboard.data(forType: .png), !png.isEmpty {
+            return png.count <= Self.maxClipboardImageBytes ? png : nil
+        }
+        guard let tiff = pasteboard.data(forType: .tiff), !tiff.isEmpty,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]),
+              png.count <= Self.maxClipboardImageBytes else { return nil }
+        return png
     }
 
     func setClipboardText(_ text: String) throws {

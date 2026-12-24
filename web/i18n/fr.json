@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "Ouvrir dans un nouvel onglet",
   "panel.openNamedNewTab": "Ouvrir {name} dans un nouvel onglet",
+  "panel.openAllDisplays": "Ouvrir tous les écrans dans des fenêtres séparées",
   "panel.removeVirtual": "Supprimer l’écran virtuel",
   "panel.addVirtualRow": "+ Ajouter un écran virtuel",
   "panel.addingVirtualDriver": "Configuration de l’écran virtuel… autorisez l’installation du pilote Windows si demandé",

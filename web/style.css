@@ -1674,6 +1674,7 @@ dialog select:hover {
   border-color: rgba(255, 255, 255, 0.24) !important;
   color: #f4f4f5 !important;
 }
+.openAllDisplaysRow { border-style: solid !important; }
 .segmented {
   display: inline-flex;
   flex: none;

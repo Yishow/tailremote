@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "新しいタブで開く",
   "panel.openNamedNewTab": "{name} を新しいタブで開く",
+  "panel.openAllDisplays": "すべてのディスプレイを別ウィンドウで開く",
   "panel.removeVirtual": "仮想ディスプレイを削除",
   "panel.addVirtualRow": "+ 仮想ディスプレイを追加",
   "panel.addingVirtualDriver": "仮想ディスプレイを設定中… Windowsのドライバー確認が表示されたら許可してください",

@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "In neuem Tab öffnen",
   "panel.openNamedNewTab": "{name} in neuem Tab öffnen",
+  "panel.openAllDisplays": "Alle Displays in separaten Fenstern öffnen",
   "panel.removeVirtual": "Virtuellen Bildschirm entfernen",
   "panel.addVirtualRow": "+ Virtuellen Bildschirm hinzufügen",
   "panel.addingVirtualDriver": "Virtuellen Bildschirm einrichten… Windows-Treiberabfrage ggf. bestätigen",

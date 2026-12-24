@@ -82,6 +82,7 @@
   "panel.actual": "1:1",
   "panel.openNewTab": "새 탭에서 열기",
   "panel.openNamedNewTab": "새 탭에서 {name} 열기",
+  "panel.openAllDisplays": "모든 디스플레이를 별도 창에서 열기",
   "panel.removeVirtual": "가상 디스플레이 제거",
   "panel.addVirtualRow": "+ 가상 디스플레이 추가",
   "panel.addingVirtualDriver": "가상 디스플레이 설정 중… Windows 드라이버 설치 창이 나타나면 승인하세요.",

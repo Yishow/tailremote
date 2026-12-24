@@ -1,4 +1,4 @@
-export const I18N_VERSION = '84054103a875';
+export const I18N_VERSION = 'b1a008c6f8b9';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -101,6 +101,7 @@ const EN_DICT = {
   "panel.actual": "1:1",
   "panel.openNewTab": "Open in new tab",
   "panel.openNamedNewTab": "Open {name} in new tab",
+  "panel.openAllDisplays": "Open all displays in separate windows",
   "panel.removeVirtual": "Remove virtual display",
   "panel.addVirtualRow": "+ Add virtual display",
   "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
