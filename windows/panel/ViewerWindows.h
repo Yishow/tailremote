@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <string>
+#include <vector>
 
 // Remembered TailRemote viewer window placement per peer, plus helpers to
 // locate and control the Chromium --app= viewer window.
