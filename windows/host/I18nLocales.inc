@@ -86,7 +86,12 @@ constexpr char kZhHansBlob[] =
     "刚刚\0"
     "{n} 分钟前\0"
     "{n} 小时前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "连接到\0"
+    "全屏打开\0"
+    "最大化打开\0"
+    "置顶显示\0"
+    "清除记住的窗口大小\0";
 
 
 constexpr char kZhHantBlob[] =
@@ -177,7 +182,12 @@ constexpr char kZhHantBlob[] =
     "剛剛\0"
     "{n} 分鐘前\0"
     "{n} 小時前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "連線到\0"
+    "以全螢幕開啟\0"
+    "以最大化開啟\0"
+    "永遠在最上層\0"
+    "清除記住的視窗大小\0";
 
 
 constexpr char kJaBlob[] =
@@ -268,7 +278,12 @@ constexpr char kJaBlob[] =
     "たった今\0"
     "{n}分前\0"
     "{n}時間前\0"
-    "{n}日前\0";
+    "{n}日前\0"
+    "接続先\0"
+    "全画面で開く\0"
+    "最大化して開く\0"
+    "常に手前に表示\0"
+    "保存されたウィンドウサイズを消去\0";
 
 
 constexpr char kKoBlob[] =
@@ -359,7 +374,12 @@ constexpr char kKoBlob[] =
     "방금 전\0"
     "{n}분 전\0"
     "{n}시간 전\0"
-    "{n}일 전\0";
+    "{n}일 전\0"
+    "연결 대상\0"
+    "전체 화면으로 열기\0"
+    "최대화하여 열기\0"
+    "항상 맨 위에 표시\0"
+    "저장된 창 크기 지우기\0";
 
 
 constexpr char kDeBlob[] =
@@ -450,7 +470,12 @@ constexpr char kDeBlob[] =
     "gerade eben\0"
     "vor {n} Min.\0"
     "vor {n} Std.\0"
-    "vor {n} T.\0";
+    "vor {n} T.\0"
+    "Verbinden mit\0"
+    "Im Vollbild öffnen\0"
+    "Maximiert öffnen\0"
+    "Immer im Vordergrund\0"
+    "Gespeicherte Fenstergröße löschen\0";
 
 
 constexpr char kFrBlob[] =
@@ -541,7 +566,12 @@ constexpr char kFrBlob[] =
     "à l’instant\0"
     "il y a {n} min\0"
     "il y a {n} h\0"
-    "il y a {n} j\0";
+    "il y a {n} j\0"
+    "Se connecter à\0"
+    "Ouvrir en plein écran\0"
+    "Ouvrir en agrandi\0"
+    "Toujours au premier plan\0"
+    "Effacer la taille de fenêtre enregistrée\0";
 
 
 constexpr char kEsBlob[] =
@@ -632,7 +662,12 @@ constexpr char kEsBlob[] =
     "ahora mismo\0"
     "hace {n} min\0"
     "hace {n} h\0"
-    "hace {n} d\0";
+    "hace {n} d\0"
+    "Conectar a\0"
+    "Abrir en pantalla completa\0"
+    "Abrir maximizado\0"
+    "Siempre visible\0"
+    "Borrar el tamaño de ventana guardado\0";
 
 
 constexpr char kPtBlob[] =
@@ -723,4 +758,9 @@ constexpr char kPtBlob[] =
     "agora\0"
     "há {n} min\0"
     "há {n} h\0"
-    "há {n} d\0";
+    "há {n} d\0"
+    "Conectar a\0"
+    "Abrir em tela cheia\0"
+    "Abrir maximizado\0"
+    "Sempre visível\0"
+    "Limpar tamanho de janela salvo\0";

@@ -11,6 +11,7 @@
 #include "transfer/Transfer.h"
 #include "updater/Updater.h"
 #include "VirtualDisplay.h"
+#include "ViewerWindows.h"
 #include "WinFs.h"
 #include <windows.h>
 #include "HttpClient.h"
@@ -61,6 +62,13 @@ struct TrayUpdateState {
 
 std::mutex trayUpdateMutex;
 TrayUpdateState trayUpdateState;
+
+struct TrayPeerItem {
+    std::wstring name;
+    std::wstring dns;
+};
+std::mutex trayPeersMutex;
+std::vector<TrayPeerItem> trayPeers;
 
 uint16_t trayApiPort() {
     static const uint16_t cached = []() -> uint16_t {
@@ -128,6 +136,75 @@ void pollUpdateStateLoop() {
             trayUpdateState = std::move(next);
         }
         sleepInterruptible(inFlight ? 2000 : 15000);
+    }
+}
+
+bool fetchTrayPeers(std::vector<TrayPeerItem>& out) {
+    const uint16_t port = trayApiPort();
+    std::wstring headers = L"Origin: http://127.0.0.1:" + std::to_wstring(port) + L"\r\n";
+    if (const std::string localKey = tv::settings::readLocalKey(); !localKey.empty()) {
+        headers += tv::settings::kLocalKeyHeaderW;
+        headers += L": ";
+        headers += tv::i18n::toWide(localKey);
+        headers += L"\r\n";
+    }
+    tv::http::RequestOptions opts;
+    opts.method = L"GET";
+    opts.path = L"/api/peers";
+    opts.headers = headers.c_str();
+    opts.maxBytes = 256 * 1024;
+    opts.shouldCancel = [] { return quitting.load(); };
+    auto resp = tv::http::requestDirect(L"127.0.0.1", port, opts, 500, 500, 500, 1500);
+    if (!resp.transportOk || resp.truncated || resp.status != 200) return false;
+    auto doc = tv::JsonDoc::parse(resp.body);
+    if (!doc) return false;
+    std::vector<TrayPeerItem> found;
+    doc.root().forEachArray([&](tv::JsonVal p) {
+        auto dns = p.str("dns");
+        if (dns.empty()) return;
+        auto name = p.str("name");
+        found.push_back({tv::i18n::toWide(name.empty() ? dns : name), tv::i18n::toWide(dns)});
+    });
+    out = std::move(found);
+    return true;
+}
+
+void pollPeersLoop() {
+    sleepInterruptible(800);
+    while (!quitting) {
+        std::vector<TrayPeerItem> found;
+        if (fetchTrayPeers(found)) {
+            std::lock_guard lock(trayPeersMutex);
+            trayPeers = std::move(found);
+        }
+        sleepInterruptible(5000);
+    }
+}
+
+void viewerWindowLoop() {
+    sleepInterruptible(1500);
+    while (!quitting) {
+        std::vector<TrayPeerItem> copy;
+        {
+            std::lock_guard lock(trayPeersMutex);
+            copy = trayPeers;
+        }
+        for (const auto& peer : copy) {
+            if (quitting) break;
+            HWND hwnd = tv::viewerwin::findSingleWindow(peer.name);
+            if (!hwnd) continue;
+            const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, L"");
+            if (key.empty()) continue;
+            auto saved = tv::viewerwin::load(key);
+            auto cur = tv::viewerwin::readPlacement(hwnd);
+            if (!cur.has) continue;
+            cur.topmost = saved.topmost;
+            if (saved.topmost && !tv::viewerwin::isTopmost(hwnd))
+                tv::viewerwin::setTopmost(hwnd, true);
+            if (!tv::viewerwin::samePlacement(saved, cur))
+                tv::viewerwin::save(key, cur);
+        }
+        sleepInterruptible(1500);
     }
 }
 
@@ -389,11 +466,25 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
             std::lock_guard lock(trayUpdateMutex);
             cachedUpdate = trayUpdateState;
         }
+        std::vector<TrayPeerItem> peersCopy;
+        {
+            std::lock_guard lock(trayPeersMutex);
+            peersCopy = trayPeers;
+        }
         std::wstring updateLabel = trayUpdateLabel(lang, cachedUpdate);
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, 1, tv::i18n::tr(lang, tv::i18n::Key::TrayOpen).c_str());
         if (!updateLabel.empty()) {
             AppendMenuW(menu, MF_STRING, 3, updateLabel.c_str());
+        }
+        if (!peersCopy.empty()) {
+            HMENU connectMenu = CreatePopupMenu();
+            const size_t maxItems = std::min<size_t>(peersCopy.size(), 12);
+            for (size_t i = 0; i < maxItems; ++i) {
+                AppendMenuW(connectMenu, MF_STRING, UINT(100 + i), peersCopy[i].name.c_str());
+            }
+            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(connectMenu),
+                        tv::i18n::tr(lang, tv::i18n::Key::TrayConnectTo).c_str());
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, tv::i18n::Key::TrayQuit).c_str());
@@ -406,6 +497,13 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
                                   cachedUpdate.state == "verifying" ||
                                   cachedUpdate.state == "installing";
             panel(inFlight ? nullptr : L"--check-updates");
+        }
+        if (choice >= 100) {
+            const size_t idx = size_t(choice - 100);
+            if (idx < peersCopy.size()) {
+                std::wstring params = L"--connect " + peersCopy[idx].dns;
+                panel(params.c_str());
+            }
         }
         if (choice == 2 && IsWindow(window)) {
             {
@@ -540,6 +638,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     std::thread host;
     std::thread bridge;
     std::thread updatePoller(pollUpdateStateLoop);
+    std::thread peerPoller(pollPeersLoop);
+    std::thread viewerPoller(viewerWindowLoop);
     if (serviceMode) bridge = std::thread(tv::runWgcTrayBridgeServer, std::cref(quitting));
     if (!serviceMode) {
         host = std::thread([&]{
@@ -593,6 +693,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (serviceStartup.joinable()) serviceStartup.join();
     finishClosingPanelForQuit();
     if (updatePoller.joinable()) updatePoller.join();
+    if (peerPoller.joinable()) peerPoller.join();
+    if (viewerPoller.joinable()) viewerPoller.join();
     if (bridge.joinable()) bridge.join();
     if (host.joinable()) host.join();
     {

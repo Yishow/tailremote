@@ -12,6 +12,7 @@ int pressedPeerRelay = -1;
 int pressedPeerName = -1;
 static int hoveredPeerName = -1;
 std::wstring copiedPeerDns;
+std::wstring pendingConnectDns;
 bool keyboardFocus = false;
 float tabAnim = 0;
 HWND tooltipHwnd = nullptr;
@@ -279,6 +280,15 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return onLeftButtonDown(w, b);
     case WM_LBUTTONUP:
         return onLeftButtonUp(w, b);
+    case WM_RBUTTONUP: {
+        POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+        int id = hitControl(pt);
+        if (id >= FirstPeer && size_t(id - FirstPeer) < peers.size()) {
+            showPeerContextMenu(size_t(id - FirstPeer), pt);
+            return 0;
+        }
+        break;
+    }
     case WM_CAPTURECHANGED:
         pressedControl = 0;
         pressedPeerRelay = -1;
@@ -443,6 +453,28 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
 using namespace panel_ui;
 
 namespace tv {
+namespace {
+std::wstring parseConnectArg(std::wstring_view args) {
+    constexpr std::wstring_view flag = L"--connect";
+    size_t pos = 0;
+    while (pos < args.size()) {
+        while (pos < args.size() && args[pos] == L' ') ++pos;
+        size_t start = pos;
+        while (pos < args.size() && args[pos] != L' ') ++pos;
+        auto tok = args.substr(start, pos - start);
+        if (tok == flag) {
+            while (pos < args.size() && args[pos] == L' ') ++pos;
+            size_t valueStart = pos;
+            while (pos < args.size() && args[pos] != L' ') ++pos;
+            return std::wstring(args.substr(valueStart, pos - valueStart));
+        }
+        if (tok.rfind(L"--connect=", 0) == 0)
+            return std::wstring(tok.substr(10));
+    }
+    return {};
+}
+}  // namespace
+
 int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     if (argStr.find(L"--check-updates-silent") != std::wstring_view::npos)
         startupSilentCheck = true;
@@ -450,6 +482,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
         startupManualCheck = true;
     else if (argStr.find(L"--show-vdd-guide") != std::wstring_view::npos)
         startupShowVddGuide = true;
+    const std::wstring connectDns = parseConnectArg(argStr);
 
     std::wstring mutexName = panel::isIsolated()
         ? (L"Local\\TailRemote.NativePanel." + std::to_wstring(panel::apiPort()))
@@ -466,11 +499,17 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
                     PostMessageW(existing, triggerManualUpdateCheck, 0, 0);
                 else if (startupSilentCheck)
                     PostMessageW(existing, triggerSilentUpdateCheck, 0, 0);
+                if (!connectDns.empty()) {
+                    auto *payload = new std::wstring(connectDns);
+                    if (!PostMessageW(existing, connectPeerMsg, 0, reinterpret_cast<LPARAM>(payload)))
+                        delete payload;
+                }
             }
         }
         CloseHandle(mutex);
         return 0;
     }
+    pendingConnectDns = connectDns;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX cc{sizeof cc, ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&cc);

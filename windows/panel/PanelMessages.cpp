@@ -202,6 +202,14 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         return 0;
     }
+    case connectPeerMsg: {
+        if (b) {
+            std::unique_ptr<std::wstring> dns(reinterpret_cast<std::wstring *>(b));
+            pendingConnectDns = *dns;
+            tryPendingConnect(false);
+        }
+        return 0;
+    }
     case wakeDone: {
         std::unique_ptr<WakeDonePayload> payload(reinterpret_cast<WakeDonePayload *>(b));
         if (!window || !IsWindow(w) || !payload)

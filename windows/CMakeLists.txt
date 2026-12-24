@@ -169,6 +169,7 @@ add_executable(TailRemote WIN32
   panel/PanelDialogs.cpp
   panel/PanelPopupMenu.cpp
   panel/PanelUia.cpp
+  panel/ViewerWindows.cpp
   ../shared/MiniQr.c
   panel/app.manifest
   installer/Installer.cpp

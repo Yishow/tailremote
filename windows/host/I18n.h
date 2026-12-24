@@ -126,6 +126,13 @@ enum class Key {
     TimeHourAgoFmt,
     TimeDayAgoFmt,
 
+    // Viewer window placement / tray quick connect
+    TrayConnectTo,
+    PeerMenuFullscreen,
+    PeerMenuMaximized,
+    PeerMenuTopmost,
+    PeerMenuClearSize,
+
     // English-only technical errors (non-English tables omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,

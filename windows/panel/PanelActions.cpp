@@ -1,5 +1,6 @@
 #include "BrowserSelect.h"
 #include "PanelState.h"
+#include "ViewerWindows.h"
 #include "WinFs.h"
 
 namespace panel_ui {
@@ -11,45 +12,23 @@ std::wstring toLowerCopy(std::wstring_view s) {
     return out;
 }
 
-bool focusExistingPeerWindow(const std::wstring &peerName) {
-    if (peerName.empty())
+bool focusExistingPeerWindow(const Peer &peer, int mode) {
+    HWND hwnd = tv::viewerwin::findWindow(peer.name);
+    if (!hwnd)
         return false;
-    struct FindCtx {
-        HWND self;
-        std::wstring needle;
-        HWND found = nullptr;
-    } ctx{window, toLowerCopy(peerName), nullptr};
-
-    EnumWindows(
-        [](HWND hwnd, LPARAM lp) -> BOOL {
-            auto *c = reinterpret_cast<FindCtx *>(lp);
-            if (hwnd == c->self || !IsWindowVisible(hwnd))
-                return TRUE;
-            int len = GetWindowTextLengthW(hwnd);
-            if (len <= 0)
-                return TRUE;
-            std::wstring title(size_t(len) + 1, L'\0');
-            int got = GetWindowTextW(hwnd, title.data(), len + 1);
-            if (got <= 0)
-                return TRUE;
-            title.resize(size_t(got));
-            auto lower = toLowerCopy(title);
-            const std::wstring prefix = c->needle + L" \u00B7 ";
-            const std::wstring tightPrefix = c->needle + L" \u00B7";
-            if (lower.find(L"tailremote") != std::wstring::npos &&
-                (lower.rfind(prefix, 0) == 0 || lower.rfind(tightPrefix, 0) == 0)) {
-                c->found = hwnd;
-                return FALSE;
-            }
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(&ctx));
-
-    if (!ctx.found)
-        return false;
-    if (IsIconic(ctx.found))
-        ShowWindow(ctx.found, SW_RESTORE);
-    SetForegroundWindow(ctx.found);
+    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, peer.id);
+    const auto saved = tv::viewerwin::load(key);
+    auto cur = tv::viewerwin::readPlacement(hwnd);
+    if (cur.has) {
+        cur.topmost = saved.topmost;
+        if (!tv::viewerwin::samePlacement(saved, cur))
+            tv::viewerwin::save(key, cur);
+    }
+    if (IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    if (mode != 0)
+        ShowWindow(hwnd, SW_MAXIMIZE);
+    SetForegroundWindow(hwnd);
     return true;
 }
 std::wstring findAppPathExe(const wchar_t *exeName) {
@@ -360,6 +339,7 @@ void showPeers(std::optional<std::vector<Peer>> &result, bool complete) {
         stalePeers = false;
         peers = std::move(*result);
         render(true);
+        tryPendingConnect(false);
         return;
     }
     const bool prevStale = stalePeers;
@@ -381,13 +361,28 @@ void showPeers(std::optional<std::vector<Peer>> &result, bool complete) {
         pressedPeerName = -1;
     }
     render(changed);
+    tryPendingConnect(complete);
 }
 
-bool openUrl(const std::wstring &url, bool appMode) {
+void tryPendingConnect(bool complete) {
+    if (pendingConnectDns.empty())
+        return;
+    for (size_t i = 0; i < peers.size(); ++i) {
+        if (peers[i].dns == pendingConnectDns && !peers[i].url.empty()) {
+            pendingConnectDns.clear();
+            connectPeer(i);
+            return;
+        }
+    }
+    if (complete)
+        pendingConnectDns.clear();
+}
+
+bool openUrl(const std::wstring &url, bool appMode, const std::wstring &extraArgs) {
     const std::wstring defaultExe = queryDefaultHttpsExe();
     if (appMode) {
         if (auto browser = resolveAppModeBrowser(defaultExe, findInstalledBrowser); !browser.empty()) {
-            const std::wstring arg = L"--app=" + url;
+            const std::wstring arg = L"--app=" + url + extraArgs;
             if ((INT_PTR)ShellExecuteW(window, L"open", browser.c_str(), arg.c_str(), nullptr, SW_SHOWNORMAL) > 32)
                 return true;
         }
@@ -400,7 +395,7 @@ bool openUrl(const std::wstring &url, bool appMode) {
     return (INT_PTR)ShellExecuteW(window, nullptr, url.c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
 }
 
-void connectPeer(size_t i) {
+void connectPeerWithMode(size_t i, PeerOpenMode mode) {
     if (i >= peers.size())
         return;
     const ULONGLONG now = GetTickCount64();
@@ -418,16 +413,66 @@ void connectPeer(size_t i) {
             SetTimer(window, 9, UINT(nextExpiry - cur + 50), nullptr);
         invalidateControl(FirstPeer + int(i));
     };
-    if (focusExistingPeerWindow(peers[i].name)) {
+    if (focusExistingPeerWindow(peers[i], int(mode))) {
         armCooldown(600);
         return;
     }
+    const std::wstring key = tv::viewerwin::keyForPeer(peers[i].dns, peers[i].id);
+    std::wstring extraArgs;
+    if (mode == PeerOpenMode::Fullscreen)
+        extraArgs = tv::viewerwin::fullscreenArgs();
+    else if (mode == PeerOpenMode::Maximized)
+        extraArgs = tv::viewerwin::maximizedArgs();
+    else
+        extraArgs = tv::viewerwin::launchArgs(tv::viewerwin::load(key));
     auto url = L"https://" + peers[i].dns + L":7443";
-    if (openUrl(url, /*appMode=*/true)) {
+    if (openUrl(url, /*appMode=*/true, extraArgs)) {
         armCooldown(3000);
     } else {
         MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
                     MB_ICONWARNING);
+    }
+}
+
+void connectPeer(size_t i) {
+    connectPeerWithMode(i, PeerOpenMode::Saved);
+}
+
+void showPeerContextMenu(size_t i, POINT clientPt) {
+    if (i >= peers.size())
+        return;
+    const Peer &peer = peers[i];
+    const std::wstring key = tv::viewerwin::keyForPeer(peer.dns, peer.id);
+    const auto saved = tv::viewerwin::load(key);
+    HWND hwnd = tv::viewerwin::findWindow(peer.name);
+    const bool topmost = hwnd ? tv::viewerwin::isTopmost(hwnd) : saved.topmost;
+    std::vector<PopupMenuItem> items;
+    items.push_back({4101, T(tv::i18n::Key::PeerMenuFullscreen), false, false});
+    items.push_back({4102, T(tv::i18n::Key::PeerMenuMaximized), false, false});
+    items.push_back({4103, T(tv::i18n::Key::PeerMenuTopmost), topmost, false});
+    items.push_back({4104, T(tv::i18n::Key::PeerMenuClearSize), false, !saved.has});
+    POINT screenPt = clientPt;
+    ClientToScreen(window, &screenPt);
+    switch (showPopupMenu(window, screenPt.x, screenPt.y, items)) {
+    case 4101:
+        connectPeerWithMode(i, PeerOpenMode::Fullscreen);
+        break;
+    case 4102:
+        connectPeerWithMode(i, PeerOpenMode::Maximized);
+        break;
+    case 4103: {
+        auto next = saved;
+        next.topmost = !topmost;
+        tv::viewerwin::save(key, next);
+        if (hwnd)
+            tv::viewerwin::setTopmost(hwnd, !topmost);
+        break;
+    }
+    case 4104:
+        tv::viewerwin::clear(key);
+        break;
+    default:
+        break;
     }
 }
 

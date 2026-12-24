@@ -23,8 +23,13 @@ extern HWND tooltipHwnd;
 void invalidateControl(int id);
 void applyTextRenderingParams();
 void activate(int id);
+enum class PeerOpenMode { Saved = 0, Maximized = 1, Fullscreen = 2 };
 void connectPeer(size_t i);
+void connectPeerWithMode(size_t i, PeerOpenMode mode);
+void showPeerContextMenu(size_t i, POINT clientPt);
+void tryPendingConnect(bool complete);
 void wakePeerAt(size_t i);
+extern std::wstring pendingConnectDns;
 extern bool startupShowVddGuide, startupManualCheck, startupSilentCheck;
 extern std::string appliedLanguage;
 extern std::optional<QrCode> directQr;
@@ -122,7 +127,7 @@ void pumpDirectToggleQueue();
 void toggleDirectOptimistic(bool next);
 void beginDiscovery(bool background = false);
 void showPeers(std::optional<std::vector<Peer>> &result, bool complete = true);
-bool openUrl(const std::wstring &url, bool appMode = false);
+bool openUrl(const std::wstring &url, bool appMode = false, const std::wstring &extraArgs = {});
 
 // PanelDraw.cpp
 void paint();
